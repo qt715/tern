@@ -1538,7 +1538,7 @@ impl Terminal {
 	/// Only the SGR-pixel encoding (mode 1016) has a leave report; this writes
 	/// nothing in any other encoding. Returns whether a report was written.
 	#[must_use]
-	pub fn mouse_leave(&mut self, mods: crate::Mods, x: u32, y: u32) -> bool {
+	pub fn mouse_leave(&mut self, mods: crate::Mods, x: i32, y: i32) -> bool {
 		match crate::mouse::encode_mouse_leave(mods, x, y, self.screen().mouse_encoding()) {
 			Some(bytes) => {
 				self.write(&bytes);

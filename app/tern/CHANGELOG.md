@@ -13,6 +13,10 @@ versions (`src/changelog.rs`).
 
 ## Unreleased
 
+### Added
+
+- **Games in the terminal**: a game that asks can hold the mouse once you click in it, so you can look around past the pane's edges; Ctrl+Alt+Esc gives it back
+
 ### Fixed
 
 - Terminal programs that listen for keys being let go, such as games, never heard it, nor repeats, bare Shift, Ctrl and Alt, or the keypad's own keys
