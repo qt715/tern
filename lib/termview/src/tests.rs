@@ -2446,6 +2446,75 @@ fn characters_a_key_does_not_name_go_as_text() {
 	assert_eq!(taken(&sent), "\x1b[97u");
 }
 
+/// Hosts name a letter in lowercase with Shift held too. A program that asked
+/// for every key but not its text still hears it as one key held.
+#[test]
+fn shifted_letters_are_held_and_released() {
+	use stencil_ui::{Code, InputEvent};
+	let shift = Modifiers { shift: true, ..Modifiers::default() };
+	for (flags, held) in [
+		("3", ["W", "W", "\x1b[119;2:3u"]),
+		("11", ["\x1b[119;2u", "\x1b[119;2:2u", "\x1b[119;2:3u"]),
+		("15", ["\x1b[119:87;2u", "\x1b[119:87;2:2u", "\x1b[119:87;2:3u"]),
+	] {
+		let mut doc = Document::new();
+		let (_grid, sent) = keyboard_grid(&mut doc, format!("\x1b[>{flags}u").as_bytes());
+		let w = |down, repeat| key_input(down, repeat, Key::Char('w'), shift, Code::KeyW, Some('w'));
+		for (repeat, told) in [(false, held[0]), (true, held[1])] {
+			doc.handle_input(w(true, repeat));
+			doc.handle_input(InputEvent::Text("W".into()));
+			assert_eq!(taken(&sent), told, "flags {flags}");
+		}
+		doc.handle_input(w(false, false));
+		assert_eq!(taken(&sent), held[2], "flags {flags}");
+	}
+}
+
+/// With Shift held, what Caps Lock or `AltGr` made of a letter is not what
+/// the key and Shift say: it goes as it is.
+#[test]
+fn shifted_characters_a_key_does_not_name_go_as_text() {
+	use stencil_ui::{Code, InputEvent};
+	let shift = Modifiers { shift: true, ..Modifiers::default() };
+	let mut doc = Document::new();
+	let (_grid, sent) = keyboard_grid(&mut doc, b"\x1b[>11u");
+	for (key, code, alone, text) in
+		[('w', Code::KeyW, 'w', "w"), ('ω', Code::KeyQ, 'q', "Ω"), ('¡', Code::KeyR, 'r', "¡")]
+	{
+		doc.handle_input(key_input(true, false, Key::Char(key), shift, code, Some(alone)));
+		doc.handle_input(InputEvent::Text(text.into()));
+		doc.handle_input(key_input(false, false, Key::Char(key), shift, code, Some(alone)));
+		assert_eq!(taken(&sent), text);
+	}
+}
+
+/// A chord with Shift names the key and what Shift makes of it, for letters
+/// and symbols alike.
+#[test]
+fn shifted_chords_keep_their_shifted_key() {
+	use stencil_ui::Code;
+	let ctrl_shift = Modifiers { shift: true, primary: true, ..Modifiers::default() };
+	let alt_shift = Modifiers { shift: true, alt: true, ..Modifiers::default() };
+	for (flags, key, mods, code, alone, told) in [
+		("5", 'y', ctrl_shift, Code::KeyY, 'y', "\x1b[121:89;6u"),
+		("5", '@', ctrl_shift, Code::Digit2, '2', "\x1b[50:64;6u"),
+		("2", 'b', alt_shift, Code::KeyB, 'b', "\x1bB"),
+	] {
+		let mut doc = Document::new();
+		let (_grid, sent) = keyboard_grid(&mut doc, format!("\x1b[>{flags}u").as_bytes());
+		doc.handle_input(key_input(true, false, Key::Char(key), mods, code, Some(alone)));
+		assert_eq!(taken(&sent), told, "flags {flags}, {key}");
+	}
+
+	// Released as it was pressed.
+	let mut doc = Document::new();
+	let (_grid, sent) = keyboard_grid(&mut doc, b"\x1b[>7u");
+	let two = |down| key_input(down, false, Key::Char('@'), ctrl_shift, Code::Digit2, Some('2'));
+	doc.handle_input(two(true));
+	doc.handle_input(two(false));
+	assert_eq!(taken(&sent), "\x1b[50:64;6u\x1b[50:64;6:3u");
+}
+
 /// The window or the pane losing the keyboard releases every key held, so
 /// none stays down in the program for good.
 #[test]

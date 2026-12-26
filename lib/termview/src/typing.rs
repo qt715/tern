@@ -78,10 +78,14 @@ impl Struck {
 			Key::Space => ' ',
 			_ => return false,
 		};
-		let mut chars = text.chars();
-		(chars.next(), chars.next()) == (Some(typed), None)
-			&& (self.mods.contains(Mods::SHIFT)
-				|| self.pressed.physical.unshifted.is_none_or(|c| c == typed))
+		let alone = self.pressed.physical.unshifted;
+		if !self.mods.contains(Mods::SHIFT) {
+			return text.chars().eq([typed]) && alone.is_none_or(|c| c == typed);
+		}
+		// Hosts name a letter in lowercase whatever Shift makes of it. One key
+		// types one letter, so another than its own is `AltGr`'s.
+		text.chars().eq(typed.to_uppercase())
+			&& alone.is_none_or(|c| c == typed || !c.is_alphabetic())
 	}
 }
 
@@ -125,10 +129,15 @@ impl Typing {
 		if own != Mods::EMPTY && !self.down.iter().any(|d| own_mod(d.key) == own) {
 			mods.remove(own);
 		}
-		let _ = term.key(&KeyEvent {
-			action: KeyAction::Release,
-			..key_event(down.key, mods, down.pressed.us_char())
-		});
+		let mut event = key_event(down.key, mods, down.pressed.us_char());
+		event.action = KeyAction::Release;
+		if mods.contains(Mods::SHIFT)
+			&& let (TermKey::Char(alone), Key::Char(typed)) = (down.key, down.pressed.key)
+			&& alone != typed
+		{
+			event.shifted_key = Some(typed);
+		}
+		let _ = term.key(&event);
 	}
 
 	/// Lets go of every key the program was told is down: the grid lost the
@@ -737,10 +746,12 @@ fn perform(
 							&& mods.contains(Mods::SHIFT)
 							&& let TermKey::Char(typed) = key
 							&& let Some(alone) = pressed.physical.unshifted
+							&& alone != typed
 						{
-							// The protocol names a key by what it types alone.
+							// The protocol names a key by what it types alone. A
+							// letter already is, its capital the shifted key.
 							event.key = TermKey::Char(alone);
-							event.shifted_key = Some(typed).filter(|&c| c != alone);
+							event.shifted_key = Some(typed);
 						}
 						event.action = grid.typing.press(pressed, repeat, event.key);
 						grid.send_typed(ui, term, sending, |term| {
